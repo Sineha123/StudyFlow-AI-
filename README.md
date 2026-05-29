@@ -2,6 +2,7 @@
 
 StudyFlow AI is an `n8n` workflow that turns incoming academic tasks into structured study support. It listens for new assignments, analyzes attached material with AI, stores the results in Supabase, creates study plans and quizzes, and sends reminders through Telegram and Google Calendar.
 
+<<<<<<< HEAD
 ## Project Purpose
 
 This workflow is designed to help students manage academic work automatically:
@@ -19,6 +20,8 @@ This workflow is designed to help students manage academic work automatically:
 - `studyflow-ai-workflow.json` — import this into `n8n`
 - `README.md` — project overview and workflow explanation
 - `.env.example` — environment variables and placeholder credentials
+=======
+>>>>>>> b58d523993c2fb9586f0664b3ca4b23c873b082c
 
 ## High-Level Workflow
 
