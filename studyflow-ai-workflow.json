@@ -1,0 +1,1337 @@
+{
+  "name": "StudyFlow AI - Student Academic Assistant",
+  "description": "Complete AI-powered student productivity and academic automation system",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "1",
+      "name": "Gmail Trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1,
+      "position": [
+        80,
+        100
+      ],
+      "credentials": {
+        "gmailOAuth2": "{{ $env.GMAIL_CREDS }}"
+      }
+    },
+    {
+      "parameters": {},
+      "id": "2",
+      "name": "Google Classroom Trigger",
+      "type": "n8n-nodes-base.googleClassroomTrigger",
+      "typeVersion": 1,
+      "position": [
+        80,
+        250
+      ],
+      "credentials": {
+        "googleClassroomOAuth2": "{{ $env.GOOGLE_CLASSROOM_CREDS }}"
+      }
+    },
+    {
+      "parameters": {},
+      "id": "3",
+      "name": "Telegram Bot Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1,
+      "position": [
+        80,
+        400
+      ],
+      "credentials": {
+        "telegramBotApi": "{{ $env.TELEGRAM_BOT_TOKEN }}"
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "rules": [
+            {
+              "condition": "regex",
+              "value1": "{{ $json.mimeType || $json.type }}",
+              "value2": "pdf|document|spreadsheet|presentation"
+            }
+          ]
+        }
+      },
+      "id": "4",
+      "name": "Filter Assignment Attachments",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        300,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "operation": "download",
+        "fileId": "{{ $json.fileId }}"
+      },
+      "id": "5",
+      "name": "Download File from Google Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 1,
+      "position": [
+        500,
+        150
+      ],
+      "credentials": {
+        "googleDriveOAuth2": "{{ $env.GOOGLE_DRIVE_CREDS }}"
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "You are an AI academic assistant. Analyze the provided document and extract in JSON format: {\"topics\": [], \"definitions\": {}, \"formulas\": [], \"questions\": {\"mcq\": [], \"true_false\": [], \"short_answer\": []}, \"summary\": \"\", \"difficulty_level\": \"\"}\n\nDocument:\n{{ $json.fileContent }}"
+                }
+              ]
+            }
+          ],
+          "generationConfig": {
+            "temperature": 0.7,
+            "maxOutputTokens": 2048
+          }
+        }
+      },
+      "id": "6",
+      "name": "AI Content Analyzer (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        700,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "extractJSON",
+        "jsonString": "{{ $json.body }}"
+      },
+      "id": "7",
+      "name": "Parse AI Response",
+      "type": "n8n-nodes-base.jsonExtract",
+      "typeVersion": 1,
+      "position": [
+        900,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "{{ $env.SUPABASE_API_URL }}/rest/v1/assignments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json",
+          "apikey": "{{ $env.SUPABASE_API_KEY }}",
+          "Authorization": "Bearer {{ $env.SUPABASE_API_KEY }}"
+        },
+        "body": {
+          "student_id": "{{ $json.studentId }}",
+          "title": "{{ $json.subject || 'Assignment' }}",
+          "description": "{{ $json.instructions }}",
+          "deadline": "{{ $json.deadline }}",
+          "source": "{{ $json.source }}",
+          "file_url": "{{ $json.fileUrl }}",
+          "status": "pending",
+          "created_at": "{{ now().toISOString() }}"
+        }
+      },
+      "id": "8",
+      "name": "Store Assignment in Database",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        1100,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "{{ $env.SUPABASE_API_URL }}/rest/v1/study_materials",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json",
+          "apikey": "{{ $env.SUPABASE_API_KEY }}",
+          "Authorization": "Bearer {{ $env.SUPABASE_API_KEY }}"
+        },
+        "body": {
+          "assignment_id": "{{ $json.id }}",
+          "topics": "{{ $json.topics }}",
+          "definitions": "{{ $json.definitions }}",
+          "formulas": "{{ $json.formulas }}",
+          "quiz_questions": "{{ $json.questions }}",
+          "summary": "{{ $json.summary }}",
+          "difficulty_level": "{{ $json.difficulty_level }}",
+          "generated_at": "{{ now().toISOString() }}"
+        }
+      },
+      "id": "9",
+      "name": "Store Generated Study Materials",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Create a detailed study schedule. Return JSON with: {\"daily_schedule\": [{\"day\": \"\", \"tasks\": [], \"duration_hours\": 0, \"priority\": \"\"}], \"weekly_summary\": \"\", \"revision_timeline\": [], \"pomodoro_sessions\": []}\n\nTopics: {{ $json.topics }}\nDifficulty: {{ $json.difficulty_level }}\nDeadline: {{ $json.deadline }}\nAvailable hours per day: 4"
+                }
+              ]
+            }
+          ],
+          "generationConfig": {
+            "temperature": 0.7,
+            "maxOutputTokens": 2048
+          }
+        }
+      },
+      "id": "10",
+      "name": "AI Study Planner (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        1300,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "extractJSON",
+        "jsonString": "{{ $json.body }}"
+      },
+      "id": "11",
+      "name": "Parse Study Plan",
+      "type": "n8n-nodes-base.jsonExtract",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "{{ $env.SUPABASE_API_URL }}/rest/v1/study_plans",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json",
+          "apikey": "{{ $env.SUPABASE_API_KEY }}",
+          "Authorization": "Bearer {{ $env.SUPABASE_API_KEY }}"
+        },
+        "body": {
+          "assignment_id": "{{ $json.id }}",
+          "student_id": "{{ $json.studentId }}",
+          "daily_schedule": "{{ $json.daily_schedule }}",
+          "weekly_summary": "{{ $json.weekly_summary }}",
+          "revision_timeline": "{{ $json.revision_timeline }}",
+          "pomodoro_sessions": "{{ $json.pomodoro_sessions }}",
+          "created_at": "{{ now().toISOString() }}"
+        }
+      },
+      "id": "12",
+      "name": "Store Study Plan in Database",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        1700,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Generate quiz questions. Return JSON with: {\"multiple_choice\": [{\"question\": \"\", \"options\": [], \"correct_answer\": \"\", \"explanation\": \"\"}], \"true_false\": [{\"statement\": \"\", \"answer\": true/false, \"explanation\": \"\"}], \"short_answer\": [{\"question\": \"\", \"key_points\": [], \"expected_length\": \"\"}]}\n\nTopics: {{ $json.topics }}\nSummary: {{ $json.summary }}\nDifficulty: {{ $json.difficulty_level }}\n\nCreate 5 MCQs, 3 True/False, and 3 short answer questions"
+                }
+              ]
+            }
+          ],
+          "generationConfig": {
+            "temperature": 0.7,
+            "maxOutputTokens": 2048
+          }
+        }
+      },
+      "id": "13",
+      "name": "AI Quiz Generator (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        1300,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "extractJSON",
+        "jsonString": "{{ $json.body }}"
+      },
+      "id": "14",
+      "name": "Parse Quiz Questions",
+      "type": "n8n-nodes-base.jsonExtract",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "{{ $env.SUPABASE_API_URL }}/rest/v1/quiz_questions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json",
+          "apikey": "{{ $env.SUPABASE_API_KEY }}",
+          "Authorization": "Bearer {{ $env.SUPABASE_API_KEY }}"
+        },
+        "body": {
+          "study_material_id": "{{ $json.id }}",
+          "multiple_choice": "{{ $json.multiple_choice }}",
+          "true_false": "{{ $json.true_false }}",
+          "short_answer": "{{ $json.short_answer }}",
+          "coding_exercises": "{{ $json.coding_exercises }}",
+          "created_at": "{{ now().toISOString() }}"
+        }
+      },
+      "id": "15",
+      "name": "Store Quiz Questions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        1700,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "{{ $env.SUPABASE_API_URL }}/rest/v1/reminders",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json",
+          "apikey": "{{ $env.SUPABASE_API_KEY }}",
+          "Authorization": "Bearer {{ $env.SUPABASE_API_KEY }}"
+        },
+        "body": {
+          "student_id": "{{ $json.studentId }}",
+          "assignment_id": "{{ $json.id }}",
+          "reminder_type": "assignment_due",
+          "message": "Assignment due in {{ $json.hoursUntilDeadline }} hours: {{ $json.title }}",
+          "scheduled_time": "{{ $json.reminderTime }}",
+          "channels": ["telegram", "email"],
+          "status": "pending"
+        }
+      },
+      "id": "16",
+      "name": "Create Assignment Reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        1900,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "{{ $json.chatId }}",
+        "text": "📚 Assignment Reminder\\n\\n📌 Title: {{ $json.title }}\\n⏰ Due: {{ $json.deadline }}\\n📊 Difficulty: {{ $json.difficulty_level }}\\n\\n✅ Study plan created!\\n📝 Quiz questions generated!\\n🎯 Start studying now!"
+      },
+      "id": "17",
+      "name": "Send Telegram Reminder",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        2100,
+        150
+      ],
+      "credentials": {
+        "telegramBotApi": "{{ $env.TELEGRAM_BOT_TOKEN }}"
+      }
+    },
+    {
+      "parameters": {
+        "operation": "add",
+        "calendarId": "primary",
+        "title": "Study Session: {{ $json.title }}",
+        "description": "AI-generated study plan\\n\\nTopics: {{ $json.topics }}\\n\\nQuiz Questions: {{ $json.questionCount }}",
+        "start": "{{ $json.studyStartTime }}",
+        "end": "{{ $json.studyEndTime }}"
+      },
+      "id": "18",
+      "name": "Add Study Session to Google Calendar",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1,
+      "position": [
+        2100,
+        300
+      ],
+      "credentials": {
+        "googleCalendarOAuth2": "{{ $env.GOOGLE_CALENDAR_CREDS }}"
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "{{ $env.SUPABASE_API_URL }}/rest/v1/assignments?student_id=eq.{{ $json.studentId }}&order=deadline.asc",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json",
+          "apikey": "{{ $env.SUPABASE_API_KEY }}",
+          "Authorization": "Bearer {{ $env.SUPABASE_API_KEY }}"
+        }
+      },
+      "id": "19",
+      "name": "Fetch All Assignments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        80,
+        550
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Analyze burnout risk. Return JSON with: {\"risk_level\": \"low/medium/high\", \"detected_issues\": [], \"recommendations\": [], \"suggested_adjustments\": []}\n\nStudy hours this week: {{ $json.studyHoursThisWeek }}\nAssignments pending: {{ $json.assignmentsCount }}\nCompleted tasks: {{ $json.completedTasks }}\nMissed deadlines: {{ $json.missedDeadlines }}\nLast break: {{ $json.lastBreak }}"
+                }
+              ]
+            }
+          ],
+          "generationConfig": {
+            "temperature": 0.7,
+            "maxOutputTokens": 1024
+          }
+        }
+      },
+      "id": "20",
+      "name": "AI Burnout Detection (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        300,
+        550
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "extractJSON",
+        "jsonString": "{{ $json.body }}"
+      },
+      "id": "21",
+      "name": "Parse Burnout Analysis",
+      "type": "n8n-nodes-base.jsonExtract",
+      "typeVersion": 1,
+      "position": [
+        500,
+        550
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "rules": [
+            {
+              "condition": "stringContains",
+              "value1": "{{ $json.risk_level }}",
+              "value2": "high"
+            }
+          ]
+        }
+      },
+      "id": "22",
+      "name": "Check if High Risk",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        700,
+        550
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "{{ $env.SUPABASE_API_URL }}/rest/v1/burnout_alerts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json",
+          "apikey": "{{ $env.SUPABASE_API_KEY }}",
+          "Authorization": "Bearer {{ $env.SUPABASE_API_KEY }}"
+        },
+        "body": {
+          "student_id": "{{ $json.studentId }}",
+          "risk_level": "{{ $json.risk_level }}",
+          "detected_issues": "{{ $json.detected_issues }}",
+          "recommendations": "{{ $json.recommendations }}",
+          "created_at": "{{ now().toISOString() }}"
+        }
+      },
+      "id": "23",
+      "name": "Store Burnout Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        900,
+        550
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "{{ $json.chatId }}",
+        "text": "⚠️ BURNOUT ALERT\\n\\n🚨 Risk Level: {{ $json.risk_level }}\\n\\nIssues Detected:\\n{{ $json.detected_issues }}\\n\\n💡 Recommendations:\\n{{ $json.recommendations }}\\n\\nTake a break! Your wellbeing matters."
+      },
+      "id": "24",
+      "name": "Send Burnout Warning",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        550
+      ],
+      "credentials": {
+        "telegramBotApi": "{{ $env.TELEGRAM_BOT_TOKEN }}"
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Create exam revision materials. Return JSON with: {\"revision_sheet\": \"\", \"key_formulas\": [], \"important_concepts\": [], \"predicted_questions\": [], \"study_tips\": [], \"common_mistakes\": []}\n\nCourse: {{ $json.courseName }}\nTopics Covered: {{ $json.topics }}\nExam Date: {{ $json.examDate }}\nDifficulty: {{ $json.difficulty_level }}"
+                }
+              ]
+            }
+          ],
+          "generationConfig": {
+            "temperature": 0.7,
+            "maxOutputTokens": 2048
+          }
+        }
+      },
+      "id": "25",
+      "name": "AI Exam Revision Generator (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        80,
+        750
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "extractJSON",
+        "jsonString": "{{ $json.body }}"
+      },
+      "id": "26",
+      "name": "Parse Revision Materials",
+      "type": "n8n-nodes-base.jsonExtract",
+      "typeVersion": 1,
+      "position": [
+        300,
+        750
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "{{ $env.SUPABASE_API_URL }}/rest/v1/exam_revisions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json",
+          "apikey": "{{ $env.SUPABASE_API_KEY }}",
+          "Authorization": "Bearer {{ $env.SUPABASE_API_KEY }}"
+        },
+        "body": {
+          "student_id": "{{ $json.studentId }}",
+          "course_id": "{{ $json.courseId }}",
+          "revision_sheet": "{{ $json.revision_sheet }}",
+          "key_formulas": "{{ $json.key_formulas }}",
+          "important_concepts": "{{ $json.important_concepts }}",
+          "predicted_questions": "{{ $json.predicted_questions }}",
+          "study_tips": "{{ $json.study_tips }}",
+          "common_mistakes": "{{ $json.common_mistakes }}",
+          "generated_at": "{{ now().toISOString() }}"
+        }
+      },
+      "id": "27",
+      "name": "Store Exam Revision Materials",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        500,
+        750
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "{{ $env.SUPABASE_API_URL }}/rest/v1/assignments?student_id=eq.{{ $json.studentId }}&status=eq.completed",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json",
+          "apikey": "{{ $env.SUPABASE_API_KEY }}",
+          "Authorization": "Bearer {{ $env.SUPABASE_API_KEY }}"
+        }
+      },
+      "id": "28",
+      "name": "Get Completed Assignments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        700,
+        750
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Generate productivity report. Return JSON with: {\"weekly_summary\": \"\", \"study_hours\": 0, \"completed_tasks\": 0, \"productivity_score\": 0, \"weekly_trend\": \"improving/stable/declining\", \"recommendations\": \"\", \"study_streak\": 0}\n\nStudy sessions completed: {{ $json.completedSessions }}\nTotal study hours: {{ $json.totalHours }}\nAssignments completed: {{ $json.completedCount }}\nAssignments pending: {{ $json.pendingCount }}\nMissed deadlines: {{ $json.missedCount }}"
+                }
+              ]
+            }
+          ],
+          "generationConfig": {
+            "temperature": 0.7,
+            "maxOutputTokens": 1024
+          }
+        }
+      },
+      "id": "29",
+      "name": "AI Productivity Analyzer (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        900,
+        750
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "extractJSON",
+        "jsonString": "{{ $json.body }}"
+      },
+      "id": "30",
+      "name": "Parse Productivity Report",
+      "type": "n8n-nodes-base.jsonExtract",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        750
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "{{ $env.SUPABASE_API_URL }}/rest/v1/productivity_reports",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json",
+          "apikey": "{{ $env.SUPABASE_API_KEY }}",
+          "Authorization": "Bearer {{ $env.SUPABASE_API_KEY }}"
+        },
+        "body": {
+          "student_id": "{{ $json.studentId }}",
+          "weekly_summary": "{{ $json.weekly_summary }}",
+          "study_hours": "{{ $json.study_hours }}",
+          "completed_tasks": "{{ $json.completed_tasks }}",
+          "missed_deadlines": "{{ $json.missed_deadlines }}",
+          "productivity_score": "{{ $json.productivity_score }}",
+          "weekly_trend": "{{ $json.weekly_trend }}",
+          "recommendations": "{{ $json.recommendations }}",
+          "study_streak": "{{ $json.study_streak }}",
+          "created_at": "{{ now().toISOString() }}"
+        }
+      },
+      "id": "31",
+      "name": "Store Productivity Report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        1300,
+        750
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "{{ $json.chatId }}",
+        "text": "📊 Weekly Productivity Report\\n\\n📈 Productivity Score: {{ $json.productivity_score }}/100\\n⏱️ Study Hours: {{ $json.study_hours }}\\n✅ Completed: {{ $json.completed_tasks }}\\n⏳ Pending: {{ $json.pending_tasks }}\\n🔥 Study Streak: {{ $json.study_streak }} days\\n📊 Trend: {{ $json.weekly_trend }}\\n\\n💡 Tips: {{ $json.recommendations }}"
+      },
+      "id": "32",
+      "name": "Send Weekly Report via Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        750
+      ],
+      "credentials": {
+        "telegramBotApi": "{{ $env.TELEGRAM_BOT_TOKEN }}"
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "{{ $env.SUPABASE_API_URL }}/rest/v1/daily_focus_schedules",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json",
+          "apikey": "{{ $env.SUPABASE_API_KEY }}",
+          "Authorization": "Bearer {{ $env.SUPABASE_API_KEY }}"
+        },
+        "body": {
+          "student_id": "{{ $json.studentId }}",
+          "date": "{{ $json.focusDate }}",
+          "morning_session": "{{ $json.morningTasks }}",
+          "afternoon_session": "{{ $json.afternoonTasks }}",
+          "evening_session": "{{ $json.eveningTasks }}",
+          "breaks": "{{ $json.breaks }}",
+          "priority_tasks": "{{ $json.priorityTasks }}",
+          "created_at": "{{ now().toISOString() }}"
+        }
+      },
+      "id": "33",
+      "name": "Store Daily Focus Schedule",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        1700,
+        750
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "{{ $env.SUPABASE_API_URL }}/rest/v1/tasks?student_id=eq.{{ $json.studentId }}&status=eq.overdue",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json",
+          "apikey": "{{ $env.SUPABASE_API_KEY }}",
+          "Authorization": "Bearer {{ $env.SUPABASE_API_KEY }}"
+        }
+      },
+      "id": "39",
+      "name": "Detect Overdue Tasks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        1100,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Summarize lecture. Return JSON with: {\"summary\": \"\", \"timestamps_with_topics\": [{\"time\": \"\", \"topic\": \"\", \"notes\": \"\"}], \"key_concepts\": [], \"formulas\": [], \"practice_problems\": [], \"quick_revision_sheet\": \"\"}\n\nTranscript: {{ $json.transcript }}\nVideo length: {{ $json.videoDuration }}\nTopic: {{ $json.topic }}"
+                }
+              ]
+            }
+          ],
+          "generationConfig": {
+            "temperature": 0.7,
+            "maxOutputTokens": 2048
+          }
+        }
+      },
+      "id": "36",
+      "name": "YouTube Lecture Summarizer (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        500,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "extractJSON",
+        "jsonString": "{{ $json.body }}"
+      },
+      "id": "37",
+      "name": "Parse Lecture Analysis",
+      "type": "n8n-nodes-base.jsonExtract",
+      "typeVersion": 1,
+      "position": [
+        700,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "{{ $env.SUPABASE_API_URL }}/rest/v1/lecture_notes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json",
+          "apikey": "{{ $env.SUPABASE_API_KEY }}",
+          "Authorization": "Bearer {{ $env.SUPABASE_API_KEY }}"
+        },
+        "body": {
+          "student_id": "{{ $json.studentId }}",
+          "video_url": "{{ $json.videoUrl }}",
+          "summary": "{{ $json.summary }}",
+          "timestamps": "{{ $json.timestamps_with_topics }}",
+          "key_concepts": "{{ $json.key_concepts }}",
+          "formulas": "{{ $json.formulas }}",
+          "practice_problems": "{{ $json.practice_problems }}",
+          "revision_sheet": "{{ $json.quick_revision_sheet }}",
+          "created_at": "{{ now().toISOString() }}"
+        }
+      },
+      "id": "38",
+      "name": "Store Lecture Notes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        900,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "{{ $env.SUPABASE_API_URL }}/rest/v1/tasks?student_id=eq.{{ $json.studentId }}&status=eq.overdue",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headers": {
+          "Content-Type": "application/json",
+          "apikey": "{{ $env.SUPABASE_API_KEY }}",
+          "Authorization": "Bearer {{ $env.SUPABASE_API_KEY }}"
+        }
+      },
+      "id": "39",
+      "name": "Detect Overdue Tasks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        1100,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "{{ $json.chatId }}",
+        "text": "⚠️ OVERDUE ALERT\\n\\n{{ $json.overdueCount }} tasks are overdue!\\n\\n{{ $json.tasksList }}\\n\\n⏰ Complete these ASAP to improve your score!"
+      },
+      "id": "40",
+      "name": "Send Overdue Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        900
+      ],
+      "credentials": {
+        "telegramBotApi": "{{ $env.TELEGRAM_BOT_TOKEN }}"
+      }
+    }
+  ],
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Filter Assignment Attachments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Classroom Trigger": {
+      "main": [
+        [
+          {
+            "node": "Filter Assignment Attachments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Bot Trigger": {
+      "main": [
+        [
+          {
+            "node": "Filter Assignment Attachments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Assignment Attachments": {
+      "main": [
+        [
+          {
+            "node": "Download File from Google Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download File from Google Drive": {
+      "main": [
+        [
+          {
+            "node": "AI Content Analyzer (Claude)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Content Analyzer (Claude)": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Response": {
+      "main": [
+        [
+          {
+            "node": "Store Assignment in Database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Assignment in Database": {
+      "main": [
+        [
+          {
+            "node": "Store Generated Study Materials",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "AI Study Planner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Generated Study Materials": {
+      "main": [
+        [
+          {
+            "node": "AI Quiz Generator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Study Planner": {
+      "main": [
+        [
+          {
+            "node": "Parse Study Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Study Plan": {
+      "main": [
+        [
+          {
+            "node": "Store Study Plan in Database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Study Plan in Database": {
+      "main": [
+        [
+          {
+            "node": "Create Assignment Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Quiz Generator": {
+      "main": [
+        [
+          {
+            "node": "Parse Quiz Questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Quiz Questions": {
+      "main": [
+        [
+          {
+            "node": "Store Quiz Questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Quiz Questions": {
+      "main": [
+        [
+          {
+            "node": "Add Study Session to Google Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Assignment Reminder": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Telegram Reminder": {
+      "main": []
+    },
+    "Add Study Session to Google Calendar": {
+      "main": []
+    },
+    "Fetch All Assignments": {
+      "main": [
+        [
+          {
+            "node": "AI Burnout Detection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Burnout Detection": {
+      "main": [
+        [
+          {
+            "node": "Parse Burnout Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Burnout Analysis": {
+      "main": [
+        [
+          {
+            "node": "Check if High Risk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if High Risk": {
+      "main": [
+        [
+          {
+            "node": "Store Burnout Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Burnout Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Burnout Warning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Burnout Warning": {
+      "main": []
+    },
+    "AI Exam Revision Generator": {
+      "main": [
+        [
+          {
+            "node": "Parse Revision Materials",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Revision Materials": {
+      "main": [
+        [
+          {
+            "node": "Store Exam Revision Materials",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Exam Revision Materials": {
+      "main": [
+        [
+          {
+            "node": "Get Completed Assignments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Completed Assignments": {
+      "main": [
+        [
+          {
+            "node": "AI Productivity Analyzer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Productivity Analyzer": {
+      "main": [
+        [
+          {
+            "node": "Parse Productivity Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Productivity Report": {
+      "main": [
+        [
+          {
+            "node": "Store Productivity Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Productivity Report": {
+      "main": [
+        [
+          {
+            "node": "Send Weekly Report via Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Weekly Report via Telegram": {
+      "main": [
+        [
+          {
+            "node": "Store Daily Focus Schedule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Daily Focus Schedule": {
+      "main": []
+    },
+    "AI Voice Tutor (ElevenLabs)": {
+      "main": [
+        [
+          {
+            "node": "Store Voice Tutor Session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Voice Tutor Session": {
+      "main": [
+        [
+          {
+            "node": "YouTube Lecture Summarizer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube Lecture Summarizer": {
+      "main": [
+        [
+          {
+            "node": "Parse Lecture Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Lecture Analysis": {
+      "main": [
+        [
+          {
+            "node": "Store Lecture Notes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Lecture Notes": {
+      "main": [
+        [
+          {
+            "node": "Detect Overdue Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Overdue Tasks": {
+      "main": [
+        [
+          {
+            "node": "Send Overdue Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Overdue Alert": {
+      "main": []
+    }
+  },
+  "active": true,
+  "settings": {
+    "errorHandler": "sentry",
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0"
+}
