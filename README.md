@@ -2,20 +2,6 @@
 
 **An AI-powered student academic assistant automation system - 100% FREE using Google Gemini AI**
 
----
-
-## 🎉 **Cost: $0** (No Credit Card Required!)
-
-Everything uses free APIs:
-- ✅ **Google Gemini API** - Free AI (60 req/min)
-- ✅ **Supabase** - Free database (500MB)
-- ✅ **Gmail, Calendar, Drive** - Google free quota
-- ✅ **Telegram** - Completely free
-- ✅ **n8n** - Self-hosted free
-
-**Total Cost: $0/month** 🎉
-
----
 
 ## ✨ What This Workflow Does
 
